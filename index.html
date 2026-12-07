@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>CheckCam</title>
+<meta name="claude:search" content="CheckCam, ứng dụng web chụp ảnh check-in: mở camera điện thoại, chụp ảnh và in thời gian, tọa độ GPS, địa chỉ, tên dự án, tòa nhà và ghi chú lên ảnh như con dấu. Giống các app camera đóng dấu thời gian và vị trí (timestamp camera, GPS camera). Giao diện tối với nút chụp lớn màu vàng.">
+<meta name="theme-color" content="#111214">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="CheckCam">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+/* VOICE: công cụ hiện trường, gọn, chắc tay, đọc được ngoài nắng
+   IDEA: một chiếc máy ảnh có con dấu ngày giờ in lên phim
+   PICTURE: khung xem trước ảnh đã đóng dấu, chiếm phần lớn màn hình đầu
+   COLOUR and TYPE: nền than chì, chữ trắng, một màu vàng con dấu #ffc21a; Be Vietnam Pro
+   LAYOUT: một cột: khung ảnh, nút chụp lớn, rồi phần thông tin tùy chỉnh */
+:root{color-scheme:dark;--bg:#111214;--panel:#1c1d21;--line:#2c2e34;--ink:#f3f3f1;--mute:#a3a5ab;--acc:#ffc21a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Be Vietnam Pro",system-ui,-apple-system,sans-serif;overflow-x:clip;
+ padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+main{max-width:640px;margin:0 auto;padding:12px 16px 40px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0 12px}
+h1{font-size:20px;margin:0;font-weight:700;letter-spacing:-.01em}
+h1 b{color:var(--acc)}
+.gps{font-size:13px;color:var(--mute);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;background:#666}
+.dot.ok{background:#3ddc84}.dot.wait{background:var(--acc);animation:p 1s infinite alternate}
+@keyframes p{to{opacity:.3}}
+@media(prefers-reduced-motion:reduce){.dot.wait{animation:none}}
+.view{position:relative;aspect-ratio:3/4;background:#000;border-radius:14px;overflow:hidden;border:1px solid var(--line);display:grid;place-items:center}
+.view img{width:100%;height:100%;object-fit:contain;display:none}
+.view.has img{display:block}
+.empty{text-align:center;color:var(--mute);padding:24px;font-size:15px}
+.view.has .empty{display:none}
+.empty svg{width:64px;height:64px;margin-bottom:8px}
+.shoot{display:flex;align-items:center;justify-content:center;gap:22px;padding:18px 0 8px}
+.big{width:78px;height:78px;border-radius:50%;border:5px solid var(--ink);background:var(--acc);cursor:pointer;display:grid;place-items:center;padding:0}
+.big:active{transform:scale(.95)}
+.side{min-width:96px;height:44px;border-radius:22px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-size:14px;cursor:pointer;padding:0 14px}
+.side:disabled{opacity:.4}
+button:focus-visible,input:focus-visible,textarea:focus-visible,label.sw:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+.msg{min-height:22px;text-align:center;font-size:14px;color:var(--mute)}
+.msg.err{color:#ff8a7a}
+section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:14px}
+h2{font-size:16px;margin:0 0 10px}
+.f{display:block;margin-bottom:12px}
+.f span{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}
+input[type=text],textarea{width:100%;font:inherit;font-size:16px;color:var(--ink);background:#0d0e10;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+textarea{min-height:64px;resize:vertical}
+.row{display:flex;gap:8px;align-items:flex-end}
+.row .f{flex:1}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;border-top:1px solid var(--line);font-size:15px;cursor:pointer}
+.sw:first-of-type{border-top:0}
+.sw input{width:22px;height:22px;accent-color:var(--acc)}
+.coords{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+.small{font-size:13px;color:var(--mute);margin:8px 0 0}
+.mini{height:44px;border-radius:10px;border:1px solid var(--line);background:#0d0e10;color:var(--ink);font:inherit;font-size:14px;padding:0 12px;cursor:pointer;margin-bottom:12px;white-space:nowrap}
+input[type=file]{display:none}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <h1>Check<b>Cam</b></h1>
+ <div class="gps"><i class="dot" id="dot"></i><span id="gpsTxt">Chưa có vị trí</span></div>
+</header>
+
+<div class="view" id="view">
+ <img id="out" alt="Ảnh đã đóng dấu thông tin">
+ <div class="empty">
+  <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3"><rect x="6" y="16" width="52" height="38" rx="6"/><path d="M22 16l4-7h12l4 7"/><circle cx="32" cy="35" r="11"/></svg>
+  <div>Bấm nút vàng để mở camera.<br>Thông tin bên dưới sẽ được in lên góc ảnh.</div>
+ </div>
+</div>
+
+<div class="shoot">
+ <button class="side" id="pick" type="button">Ảnh có sẵn</button>
+ <button class="big" id="cam" type="button" aria-label="Chụp ảnh"></button>
+ <button class="side" id="save" type="button" disabled>Lưu ảnh</button>
+</div>
+<div class="msg" id="msg" role="status"></div>
+<input type="file" id="fCam" accept="image/*" capture="environment">
+<input type="file" id="fPick" accept="image/*">
+
+<section>
+ <h2>Thông tin in lên ảnh</h2>
+ <label class="f"><span>Dự án</span><input type="text" id="project" placeholder="VD: Phủ sóng indoor 5G"></label>
+ <label class="f"><span>Tòa nhà / Hạng mục</span><input type="text" id="site" placeholder="VD: Tòa A – Tầng 12 – Phòng kỹ thuật"></label>
+ <label class="f"><span>Ghi chú</span><textarea id="note" placeholder="VD: Vị trí đặt anten, cáp feeder đi trục kỹ thuật"></textarea></label>
+ <label class="f"><span>Người chụp</span><input type="text" id="who" placeholder="Tên của anh"></label>
+ <div class="row">
+  <label class="f"><span>Địa chỉ (tự điền theo GPS, có thể sửa)</span><input type="text" id="addr" placeholder="Đang chờ vị trí…"></label>
+  <button class="mini" id="reloc" type="button">Lấy lại</button>
+ </div>
+ <div class="coords" id="coords">Tọa độ: —</div>
+</section>
+
+<section>
+ <h2>Hiện trên ảnh</h2>
+ <label class="sw">Ngày giờ<input type="checkbox" id="sTime" checked></label>
+ <label class="sw">Tọa độ GPS<input type="checkbox" id="sGps" checked></label>
+ <label class="sw">Địa chỉ<input type="checkbox" id="sAddr" checked></label>
+ <label class="sw">Dự án, tòa nhà, ghi chú<input type="checkbox" id="sInfo" checked></label>
+ <label class="sw">Người chụp<input type="checkbox" id="sWho" checked></label>
+ <p class="small">Các ô trên được nhớ lại cho lần sau, ảnh không gửi đi đâu cả.</p>
+</section>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const KEYS=['project','site','note','who','sTime','sGps','sAddr','sInfo','sWho'];
+const msg=(t,err)=>{$('msg').textContent=t;$('msg').className='msg'+(err?' err':'')};
+let pos=null,addrAuto='',lastBlob=null,lastName='',srcFile=null;
+
+/* nhớ cài đặt */
+function load(){try{const s=JSON.parse(localStorage.getItem('checkin')||'{}');
+ KEYS.forEach(k=>{if(s[k]===undefined)return;const el=$(k);el.type==='checkbox'?el.checked=s[k]:el.value=s[k]})}catch(e){}}
+function store(){try{const s={};KEYS.forEach(k=>{const el=$(k);s[k]=el.type==='checkbox'?el.checked:el.value});localStorage.setItem('checkin',JSON.stringify(s))}catch(e){}}
+load();
+KEYS.forEach(k=>$(k).addEventListener('input',()=>{store();if(srcFile)render(srcFile,false)}));
+$('addr').addEventListener('input',()=>{if(srcFile)render(srcFile,false)});
+
+/* GPS */
+function setGps(state,t){$('dot').className='dot '+state;$('gpsTxt').textContent=t}
+function startGps(){
+ if(!('geolocation' in navigator)){setGps('','Máy không hỗ trợ GPS');return}
+ setGps('wait','Đang lấy vị trí…');
+ try{navigator.geolocation.watchPosition(p=>{
+  const first=!pos;pos=p.coords;
+  setGps('ok','±'+Math.round(pos.accuracy)+' m');
+  $('coords').textContent='Tọa độ: '+fmtLL(pos.latitude,pos.longitude)+'  (±'+Math.round(pos.accuracy)+' m)';
+  if(first)lookup();
+ },e=>{setGps('',e.code===1?'Chưa cho phép vị trí':'Không lấy được vị trí');
+  if(!$('addr').value)$('addr').placeholder='Nhập tay địa chỉ';
+ },{enableHighAccuracy:true,maximumAge:10000,timeout:20000})}catch(e){setGps('','Không lấy được vị trí')}
+}
+const fmtLL=(a,b)=>a.toFixed(6)+', '+b.toFixed(6);
+async function lookup(){
+ if(!pos)return;
+ try{
+  const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=vi&lat='+pos.latitude+'&lon='+pos.longitude);
+  const j=await r.json();
+  const a=j.address||{};
+  const parts=[[a.house_number,a.road].filter(Boolean).join(' '),a.quarter||a.suburb||a.village,a.city_district||a.county||a.town,a.city||a.state].filter(Boolean);
+  const t=parts.length?parts.join(', '):(j.display_name||'');
+  if(t&&(!$('addr').value||$('addr').value===addrAuto)){$('addr').value=t;addrAuto=t;if(srcFile)render(srcFile,false)}
+ }catch(e){if(!$('addr').value)$('addr').placeholder='Không tra được địa chỉ, nhập tay'}
+}
+$('reloc').onclick=()=>{pos=null;addrAuto='';$('addr').value='';startGps()};
+startGps();
+
+/* chụp */
+$('cam').onclick=()=>$('fCam').click();
+$('pick').onclick=()=>$('fPick').click();
+['fCam','fPick'].forEach(id=>$(id).addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f){srcFile=f;render(f,true)}}));
+
+const pad=n=>String(n).padStart(2,'0');
+const DOW=['Chủ nhật','Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy'];
+let shotTime=null;
+
+async function decode(file){
+ if('createImageBitmap' in window){try{return await createImageBitmap(file,{imageOrientation:'from-image'})}catch(e){}}
+ return await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=URL.createObjectURL(file)});
+}
+function wrap(ctx,text,max){
+ const words=text.split(/\s+/);const lines=[];let cur='';
+ for(const w of words){const t=cur?cur+' '+w:w;if(ctx.measureText(t).width>max&&cur){lines.push(cur);cur=w}else cur=t}
+ if(cur)lines.push(cur);return lines;
+}
+async function render(file,fresh){
+ msg('Đang đóng dấu…');
+ if(fresh||!shotTime)shotTime=new Date();
+ let img;
+ try{img=await decode(file)}catch(e){msg('Không đọc được ảnh này.',true);return}
+ const W0=img.width,H0=img.height,k=Math.min(1,3200/Math.max(W0,H0));
+ const W=Math.round(W0*k),H=Math.round(H0*k);
+ const c=document.createElement('canvas');c.width=W;c.height=H;
+ const ctx=c.getContext('2d');ctx.drawImage(img,0,0,W,H);
+ const u=Math.min(W,H)/100; // đơn vị theo cạnh ngắn
+ const d=shotTime;
+ const lines=[];
+ const info=$('sInfo').checked;
+ if(info&&$('project').value.trim())lines.push({t:$('project').value.trim(),b:true});
+ if(info&&$('site').value.trim())lines.push({t:$('site').value.trim()});
+ if($('sAddr').checked&&$('addr').value.trim())lines.push({t:'📍 '+$('addr').value.trim()});
+ if($('sGps').checked&&pos)lines.push({t:'GPS '+fmtLL(pos.latitude,pos.longitude)+'  ±'+Math.round(pos.accuracy)+'m'});
+ if(info&&$('note').value.trim())lines.push({t:$('note').value.trim()});
+ if($('sWho').checked&&$('who').value.trim())lines.push({t:'Người chụp: '+$('who').value.trim()});
+ const showTime=$('sTime').checked;
+ const fs=u*3.4,lh=fs*1.32,pad0=u*3.2,maxW=W-pad0*2-u*2;
+ const font=(w,s)=>w+' '+s+'px "Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",sans-serif';
+ const wrapped=[];
+ for(const l of lines){ctx.font=font(l.b?700:500,fs);for(const x of wrap(ctx,l.t,maxW))wrapped.push({t:x,b:l.b})}
+ const big=u*9;
+ const blockH=(showTime?big*1.15:0)+wrapped.length*lh;
+ if(blockH>0){
+  const top=H-blockH-pad0*2.2;
+  const g=ctx.createLinearGradient(0,top-u*8,0,H);
+  g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(.35,'rgba(0,0,0,.55)');g.addColorStop(1,'rgba(0,0,0,.78)');
+  ctx.fillStyle=g;ctx.fillRect(0,top-u*8,W,H-top+u*8);
+  let y=top+pad0;
+  const x=pad0+u*1.6;
+  ctx.fillStyle='#ffc21a';ctx.fillRect(pad0,top+pad0*.9,u*.7,blockH);
+  ctx.textBaseline='top';ctx.shadowColor='rgba(0,0,0,.6)';ctx.shadowBlur=u*.6;
+  if(showTime){
+   ctx.font=font(700,big);ctx.fillStyle='#fff';
+   const hm=pad(d.getHours())+':'+pad(d.getMinutes());ctx.fillText(hm,x,y);
+   const hw=ctx.measureText(hm).width;
+   ctx.font=font(600,fs*1.05);ctx.fillStyle='#ffc21a';ctx.fillText(DOW[d.getDay()],x+hw+u*2.4,y+big*.12);
+   ctx.fillStyle='#fff';ctx.font=font(500,fs*1.05);
+   ctx.fillText(pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear(),x+hw+u*2.4,y+big*.12+fs*1.3);
+   y+=big*1.15;
+  }
+  for(const l of wrapped){ctx.font=font(l.b?700:500,fs);ctx.fillStyle='#fff';ctx.fillText(l.t,x,y);y+=lh}
+ }
+ c.toBlob(b=>{
+  if(!b){msg('Máy hết bộ nhớ khi xử lý ảnh.',true);return}
+  lastBlob=b;
+  lastName='CheckCam_'+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'_'+pad(d.getHours())+pad(d.getMinutes())+pad(d.getSeconds())+'.jpg';
+  const o=$('out');if(o.src)URL.revokeObjectURL(o.src);o.src=URL.createObjectURL(b);
+  $('view').classList.add('has');$('save').disabled=false;
+  msg(fresh?'Xong. Bấm "Lưu ảnh" để lưu vào Ảnh. Sửa thông tin bên dưới thì ảnh tự cập nhật.':'Đã cập nhật ảnh.');
+ },'image/jpeg',.9);
+}
+
+/* lưu: chia sẻ (iPhone: "Lưu hình ảnh") → tải về → khả năng tải của Claude */
+$('save').onclick=async()=>{
+ if(!lastBlob)return;
+ const file=new File([lastBlob],lastName,{type:'image/jpeg'});
+ try{
+  if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});msg('Đã mở menu chia sẻ. Chọn "Lưu hình ảnh".');return}
+ }catch(e){if(e.name==='AbortError')return}
+ try{
+  const dl=window.claude&&await window.claude.use('downloads');
+  if(dl){await dl.save({filename:lastName,data:lastBlob});msg('Đã lưu file.');return}
+ }catch(e){}
+ const a=document.createElement('a');a.href=URL.createObjectURL(lastBlob);a.download=lastName;document.body.appendChild(a);a.click();a.remove();
+ msg('Đã tải ảnh. Nếu không thấy, nhấn giữ ảnh ở trên rồi chọn "Lưu vào Ảnh".');
+};
+
+if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+}
+</script>
+</body>
+</html>
