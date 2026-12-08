@@ -60,6 +60,12 @@ textarea{min-height:64px;resize:vertical}
 .small{font-size:13px;color:var(--mute);margin:8px 0 0}
 .mini{height:44px;border-radius:10px;border:1px solid var(--line);background:#0d0e10;color:var(--ink);font:inherit;font-size:14px;padding:0 12px;cursor:pointer;margin-bottom:12px;white-space:nowrap}
 input[type=file]{display:none}
+.seg{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.seg button{flex:1;min-width:64px;height:44px;border-radius:10px;border:1px solid var(--line);background:#0d0e10;color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--acc);color:#111;border-color:var(--acc);font-weight:700}
+.logoRow{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.logoBox{width:64px;height:64px;border-radius:10px;border:1px dashed var(--line);background:#0d0e10 center/contain no-repeat;flex:none}
+.cap{border-color:var(--acc)!important}
 </style>
 </head>
 <body>
@@ -87,6 +93,13 @@ input[type=file]{display:none}
 <input type="file" id="fPick" accept="image/*">
 
 <section>
+ <h2>Chú thích cho ảnh này</h2>
+ <label class="f"><span>Hiện nổi bật trên ảnh, đổi theo từng tấm</span><input type="text" class="cap" id="cap" placeholder="VD: Trước khi lắp đặt / Điểm đo số 3"></label>
+ <div class="seg" id="capPresets"></div>
+ <label class="sw">Xóa chú thích sau khi lưu ảnh<input type="checkbox" id="capClear" checked></label>
+</section>
+
+<section>
  <h2>Thông tin in lên ảnh</h2>
  <label class="f"><span>Dự án</span><input type="text" id="project" placeholder="VD: Phủ sóng indoor 5G"></label>
  <label class="f"><span>Tòa nhà / Hạng mục</span><input type="text" id="site" placeholder="VD: Tòa A – Tầng 12 – Phòng kỹ thuật"></label>
@@ -106,14 +119,34 @@ input[type=file]{display:none}
  <label class="sw">Địa chỉ<input type="checkbox" id="sAddr" checked></label>
  <label class="sw">Dự án, tòa nhà, ghi chú<input type="checkbox" id="sInfo" checked></label>
  <label class="sw">Người chụp<input type="checkbox" id="sWho" checked></label>
+ <label class="sw">Logo<input type="checkbox" id="sLogo" checked></label>
  <p class="small">Các ô trên được nhớ lại cho lần sau, ảnh không gửi đi đâu cả.</p>
+</section>
+
+<section>
+ <h2>Cỡ chữ trên ảnh</h2>
+ <div class="seg" id="sizes"></div>
+ <h2 style="margin-top:6px">Logo</h2>
+ <div class="logoRow">
+  <div class="logoBox" id="logoBox" aria-label="Logo đang dùng"></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+   <button class="mini" id="logoPick" type="button" style="margin:0">Chọn logo</button>
+   <button class="mini" id="logoDel" type="button" style="margin:0">Bỏ logo</button>
+  </div>
+ </div>
+ <span class="small" style="display:block;margin:0 0 6px">Vị trí</span>
+ <div class="seg" id="logoPos"></div>
+ <span class="small" style="display:block;margin:0 0 6px">Kích thước</span>
+ <div class="seg" id="logoSize"></div>
+ <input type="file" id="fLogo" accept="image/*">
+ <p class="small">Nên dùng logo PNG nền trong suốt. Logo lưu trong máy, không gửi đi đâu.</p>
 </section>
 </main>
 
 <script>
 {
 const $=id=>document.getElementById(id);
-const KEYS=['project','site','note','who','sTime','sGps','sAddr','sInfo','sWho'];
+const KEYS=['project','site','note','who','sTime','sGps','sAddr','sInfo','sWho','sLogo','capClear'];
 const msg=(t,err)=>{$('msg').textContent=t;$('msg').className='msg'+(err?' err':'')};
 let pos=null,addrAuto='',lastBlob=null,lastName='',srcFile=null;
 
@@ -124,6 +157,39 @@ function store(){try{const s={};KEYS.forEach(k=>{const el=$(k);s[k]=el.type==='c
 load();
 KEYS.forEach(k=>$(k).addEventListener('input',()=>{store();if(srcFile)render(srcFile,false)}));
 $('addr').addEventListener('input',()=>{if(srcFile)render(srcFile,false)});
+
+/* cỡ chữ, logo */
+let opt={size:1,lpos:'tr',lsize:1};
+try{Object.assign(opt,JSON.parse(localStorage.getItem('checkcam-opt')||'{}'))}catch(e){}
+const saveOpt=()=>{try{localStorage.setItem('checkcam-opt',JSON.stringify(opt))}catch(e){}};
+const rerender=()=>{if(srcFile)render(srcFile,false)};
+function seg(id,key,items){
+ const box=$(id);
+ const draw=()=>{box.innerHTML=items.map(([v,t])=>'<button type="button" data-v="'+v+'" aria-pressed="'+(String(opt[key])===String(v))+'">'+t+'</button>').join('')};
+ box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const v=b.dataset.v;opt[key]=isNaN(v)?v:+v;saveOpt();draw();rerender()});
+ draw();
+}
+seg('sizes','size',[[0.75,'Nhỏ'],[1,'Vừa'],[1.3,'Lớn'],[1.65,'Rất lớn']]);
+seg('logoPos','lpos',[['tl','Trên trái'],['tr','Trên phải'],['br','Dưới phải']]);
+seg('logoSize','lsize',[[0.7,'Nhỏ'],[1,'Vừa'],[1.4,'Lớn']]);
+let logoImg=null;
+function showLogo(url){$('logoBox').style.backgroundImage=url?'url("'+url+'")':'none';
+ if(!url){logoImg=null;return}const i=new Image();i.onload=()=>{logoImg=i;rerender()};i.src=url}
+try{showLogo(localStorage.getItem('checkcam-logo'))}catch(e){}
+$('logoPick').onclick=()=>$('fLogo').click();
+$('logoDel').onclick=()=>{try{localStorage.removeItem('checkcam-logo')}catch(e){}showLogo(null);rerender()};
+$('fLogo').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{const im=await decode(f);const k=Math.min(1,512/Math.max(im.width,im.height));
+  const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+  c.getContext('2d').drawImage(im,0,0,c.width,c.height);const url=c.toDataURL('image/png');
+  try{localStorage.setItem('checkcam-logo',url)}catch(e){msg('Logo quá lớn để lưu lại, chỉ dùng được lần này.',true)}
+  $('sLogo').checked=true;store();showLogo(url);
+ }catch(e){msg('Không đọc được ảnh logo.',true)}});
+/* chú thích nhanh */
+const PRESETS=['Trước thi công','Sau thi công','Hiện trạng','Điểm đo'];
+$('capPresets').innerHTML=PRESETS.map(t=>'<button type="button">'+t+'</button>').join('');
+$('capPresets').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('cap').value=b.textContent;rerender()});
+$('cap').addEventListener('input',rerender);
 
 /* GPS */
 function setGps(state,t){$('dot').className='dot '+state;$('gpsTxt').textContent=t}
@@ -192,12 +258,16 @@ async function render(file,fresh){
  if(info&&$('note').value.trim())lines.push({t:$('note').value.trim()});
  if($('sWho').checked&&$('who').value.trim())lines.push({t:'Người chụp: '+$('who').value.trim()});
  const showTime=$('sTime').checked;
- const fs=u*3.4,lh=fs*1.32,pad0=u*3.2,maxW=W-pad0*2-u*2;
+ const S=opt.size||1,fs=u*3.4*S,lh=fs*1.32,pad0=u*3.2,maxW=W-pad0*2-u*2;
  const font=(w,s)=>w+' '+s+'px "Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",sans-serif';
  const wrapped=[];
  for(const l of lines){ctx.font=font(l.b?700:500,fs);for(const x of wrap(ctx,l.t,maxW))wrapped.push({t:x,b:l.b})}
- const big=u*9;
- const blockH=(showTime?big*1.15:0)+wrapped.length*lh;
+ const big=u*9*S;
+ const capT=$('cap').value.trim();
+ let capLines=[];const cfs=fs*1.15;
+ if(capT){ctx.font=font(700,cfs);capLines=wrap(ctx,capT,maxW-u*3)}
+ const capH=capLines.length?capLines.length*cfs*1.3+u*2.4+u*1.6:0;
+ const blockH=capH+(showTime?big*1.15:0)+wrapped.length*lh;
  if(blockH>0){
   const top=H-blockH-pad0*2.2;
   const g=ctx.createLinearGradient(0,top-u*8,0,H);
@@ -206,7 +276,16 @@ async function render(file,fresh){
   let y=top+pad0;
   const x=pad0+u*1.6;
   ctx.fillStyle='#ffc21a';ctx.fillRect(pad0,top+pad0*.9,u*.7,blockH);
-  ctx.textBaseline='top';ctx.shadowColor='rgba(0,0,0,.6)';ctx.shadowBlur=u*.6;
+  ctx.textBaseline='top';
+  if(capLines.length){
+   ctx.font=font(700,cfs);
+   const bw=Math.max(...capLines.map(t=>ctx.measureText(t).width))+u*3,bh=capH-u*1.6;
+   ctx.fillStyle='#ffc21a';
+   if(ctx.roundRect){ctx.beginPath();ctx.roundRect(x,y,bw,bh,u*.8);ctx.fill()}else ctx.fillRect(x,y,bw,bh);
+   ctx.fillStyle='#111';capLines.forEach((t,i)=>ctx.fillText(t,x+u*1.5,y+u*1.2+i*cfs*1.3));
+   y+=capH;
+  }
+  ctx.shadowColor='rgba(0,0,0,.6)';ctx.shadowBlur=u*.6;
   if(showTime){
    ctx.font=font(700,big);ctx.fillStyle='#fff';
    const hm=pad(d.getHours())+':'+pad(d.getMinutes());ctx.fillText(hm,x,y);
@@ -217,6 +296,16 @@ async function render(file,fresh){
    y+=big*1.15;
   }
   for(const l of wrapped){ctx.font=font(l.b?700:500,fs);ctx.fillStyle='#fff';ctx.fillText(l.t,x,y);y+=lh}
+ }
+ctx.shadowBlur=0;
+ if(logoImg&&$('sLogo').checked){
+  const lw0=Math.min(W,H)*0.22*(opt.lsize||1);
+  const r=logoImg.width/logoImg.height;let lw=lw0,lh2=lw0/r;
+  if(lh2>lw0*0.7){lh2=lw0*0.7;lw=lh2*r}
+  const m=u*3;let lx=W-lw-m,ly=m;
+  if(opt.lpos==='tl')lx=m;
+  if(opt.lpos==='br'){ly=H-lh2-m;if(blockH>0)ly=Math.max(m,H-blockH-pad0*2.2-lh2-u*2)}
+  ctx.drawImage(logoImg,lx,ly,lw,lh2);
  }
  c.toBlob(b=>{
   if(!b){msg('Máy hết bộ nhớ khi xử lý ảnh.',true);return}
@@ -233,15 +322,16 @@ $('save').onclick=async()=>{
  if(!lastBlob)return;
  const file=new File([lastBlob],lastName,{type:'image/jpeg'});
  try{
-  if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});msg('Đã mở menu chia sẻ. Chọn "Lưu hình ảnh".');return}
+  if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});msg('Đã mở menu chia sẻ. Chọn "Lưu hình ảnh".');afterSave();return}
  }catch(e){if(e.name==='AbortError')return}
  try{
   const dl=window.claude&&await window.claude.use('downloads');
-  if(dl){await dl.save({filename:lastName,data:lastBlob});msg('Đã lưu file.');return}
+  if(dl){await dl.save({filename:lastName,data:lastBlob});msg('Đã lưu file.');afterSave();return}
  }catch(e){}
  const a=document.createElement('a');a.href=URL.createObjectURL(lastBlob);a.download=lastName;document.body.appendChild(a);a.click();a.remove();
- msg('Đã tải ảnh. Nếu không thấy, nhấn giữ ảnh ở trên rồi chọn "Lưu vào Ảnh".');
+ msg('Đã tải ảnh. Nếu không thấy, nhấn giữ ảnh ở trên rồi chọn "Lưu vào Ảnh".');afterSave();
 };
+function afterSave(){if($('capClear').checked)$('cap').value=''}
 
 if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 }
