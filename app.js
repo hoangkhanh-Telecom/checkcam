@@ -150,7 +150,11 @@ function startRec(){
  const k=Math.min(1,1280/Math.max(vid.videoWidth,vid.videoHeight));
  rc.width=Math.round(vid.videoWidth*k/2)*2;rc.height=Math.round(vid.videoHeight*k/2)*2;
  const ctx=rc.getContext('2d');
- const loop=()=>{ctx.drawImage(vid,0,0,rc.width,rc.height);overlay(ctx,rc.width,rc.height,new Date());recRaf=requestAnimationFrame(loop)};loop();
+ /* vẽ khung check-in sẵn lên lớp riêng (mỗi 0,5 giây), mỗi khung hình chỉ chồng 2 ảnh cho mượt */
+ const ov=document.createElement('canvas');ov.width=rc.width;ov.height=rc.height;const octx=ov.getContext('2d');
+ const refresh=()=>{octx.clearRect(0,0,ov.width,ov.height);overlay(octx,ov.width,ov.height,new Date())};refresh();
+ const ovTimer=setInterval(refresh,500);
+ const loop=()=>{ctx.drawImage(vid,0,0,rc.width,rc.height);ctx.drawImage(ov,0,0);recRaf=requestAnimationFrame(loop)};loop();
  const st=rc.captureStream(30);
  if(mic)mic.getAudioTracks().forEach(t=>st.addTrack(t));
  const chunks=[];
@@ -158,7 +162,7 @@ function startRec(){
  vType=rec.mimeType||type||'video/mp4';
  const d=new Date();vName='CheckCam_'+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'_'+pad(d.getHours())+pad(d.getMinutes())+pad(d.getSeconds())+(vType.includes('webm')?'.webm':'.mp4');
  rec.ondataavailable=ev=>{if(ev.data&&ev.data.size)chunks.push(ev.data)};
- rec.onstop=()=>{cancelAnimationFrame(recRaf);clearInterval(recTimer);rec=null;view.classList.remove('recording');
+ rec.onstop=()=>{cancelAnimationFrame(recRaf);clearInterval(ovTimer);clearInterval(recTimer);rec=null;view.classList.remove('recording');
   st.getVideoTracks().forEach(t=>t.stop());
   $('cam').classList.remove('recording');$('cam').setAttribute('aria-label','Quay lại');
   document.querySelectorAll('#mode button').forEach(x=>x.disabled=false);
