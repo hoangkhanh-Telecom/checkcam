@@ -66,6 +66,13 @@ input[type=file]{display:none}
 .logoRow{display:flex;align-items:center;gap:12px;margin-bottom:12px}
 .logoBox{width:64px;height:64px;border-radius:10px;border:1px dashed var(--line);background:#0d0e10 center/contain no-repeat;flex:none}
 .cap{border-color:var(--acc)!important}
+.hist{display:flex;gap:6px;overflow-x:auto;margin:6px 0 0;padding-bottom:2px;scrollbar-width:none}
+.hist:empty{display:none}
+.chip{flex:none;display:flex;align-items:center;max-width:80%;border:1px solid var(--line);background:#0d0e10;border-radius:18px;font-size:14px}
+.chip button{background:none;border:0;color:var(--ink);font:inherit;cursor:pointer;min-height:36px}
+.chip .use{padding:0 4px 0 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip .del{padding:0 10px 0 6px;color:var(--mute);font-size:18px;line-height:1}
+.ver{text-align:center;font-size:13px;color:var(--mute);margin-top:18px}
 </style>
 </head>
 <body>
@@ -94,17 +101,17 @@ input[type=file]{display:none}
 
 <section>
  <h2>Chú thích cho ảnh này</h2>
- <label class="f"><span>Hiện nổi bật trên ảnh, đổi theo từng tấm</span><input type="text" class="cap" id="cap" placeholder="VD: Trước khi lắp đặt / Điểm đo số 3"></label>
+ <label class="f"><span>Hiện nổi bật trên ảnh, đổi theo từng tấm</span><input type="text" class="cap" id="cap" placeholder="VD: Trước khi lắp đặt / Điểm đo số 3"><div class="hist" data-for="cap"></div></label>
  <div class="seg" id="capPresets"></div>
  <label class="sw">Xóa chú thích sau khi lưu ảnh<input type="checkbox" id="capClear" checked></label>
 </section>
 
 <section>
  <h2>Thông tin in lên ảnh</h2>
- <label class="f"><span>Dự án</span><input type="text" id="project" placeholder="VD: Phủ sóng indoor 5G"></label>
- <label class="f"><span>Tòa nhà / Hạng mục</span><input type="text" id="site" placeholder="VD: Tòa A – Tầng 12 – Phòng kỹ thuật"></label>
- <label class="f"><span>Ghi chú</span><textarea id="note" placeholder="VD: Vị trí đặt anten, cáp feeder đi trục kỹ thuật"></textarea></label>
- <label class="f"><span>Người chụp</span><input type="text" id="who" placeholder="Tên của anh"></label>
+ <label class="f"><span>Dự án</span><input type="text" id="project" placeholder="VD: Phủ sóng indoor 5G"><div class="hist" data-for="project"></div></label>
+ <label class="f"><span>Tòa nhà / Hạng mục</span><input type="text" id="site" placeholder="VD: Tòa A – Tầng 12 – Phòng kỹ thuật"><div class="hist" data-for="site"></div></label>
+ <label class="f"><span>Ghi chú</span><textarea id="note" placeholder="VD: Vị trí đặt anten, cáp feeder đi trục kỹ thuật"></textarea><div class="hist" data-for="note"></div></label>
+ <label class="f"><span>Người chụp</span><input type="text" id="who" placeholder="Tên của anh"><div class="hist" data-for="who"></div></label>
  <div class="row">
   <label class="f"><span>Địa chỉ (tự điền theo GPS, có thể sửa)</span><input type="text" id="addr" placeholder="Đang chờ vị trí…"></label>
   <button class="mini" id="reloc" type="button">Lấy lại</button>
@@ -141,6 +148,7 @@ input[type=file]{display:none}
  <input type="file" id="fLogo" accept="image/*">
  <p class="small">Nên dùng logo PNG nền trong suốt. Logo lưu trong máy, không gửi đi đâu.</p>
 </section>
+<p class="ver">CheckCam bản 3 · Bấm vào mục đã lưu để chọn lại, dấu × để xóa</p>
 </main>
 
 <script>
@@ -185,6 +193,21 @@ $('fLogo').addEventListener('change',async e=>{const f=e.target.files[0];e.targe
   try{localStorage.setItem('checkcam-logo',url)}catch(e){msg('Logo quá lớn để lưu lại, chỉ dùng được lần này.',true)}
   $('sLogo').checked=true;store();showLogo(url);
  }catch(e){msg('Không đọc được ảnh logo.',true)}});
+/* lịch sử đã nhập */
+const HF=['cap','project','site','note','who'];
+let hist={};try{hist=JSON.parse(localStorage.getItem('checkcam-hist')||'{}')}catch(e){}
+const saveHist=()=>{try{localStorage.setItem('checkcam-hist',JSON.stringify(hist))}catch(e){}};
+const esc=t=>t.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function drawHist(f){const box=document.querySelector('.hist[data-for="'+f+'"]');
+ box.innerHTML=(hist[f]||[]).map((t,i)=>'<span class="chip"><button type="button" class="use" data-i="'+i+'">'+esc(t)+'</button><button type="button" class="del" data-i="'+i+'" aria-label="Xóa mục này">×</button></span>').join('')}
+document.querySelectorAll('.hist').forEach(box=>box.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;const f=box.dataset.for,i=+b.dataset.i,list=hist[f]||[];
+ if(b.classList.contains('del')){list.splice(i,1);hist[f]=list;saveHist();drawHist(f);return}
+ $(f).value=list[i];if(f!=='cap')store();rerender();
+}));
+function remember(){HF.forEach(f=>{const v=$(f).value.trim();if(!v)return;
+ const list=(hist[f]||[]).filter(x=>x!==v);list.unshift(v);hist[f]=list.slice(0,15)});saveHist();HF.forEach(drawHist)}
+HF.forEach(drawHist);
 /* chú thích nhanh */
 const PRESETS=['Trước thi công','Sau thi công','Hiện trạng','Điểm đo'];
 $('capPresets').innerHTML=PRESETS.map(t=>'<button type="button">'+t+'</button>').join('');
@@ -331,7 +354,7 @@ $('save').onclick=async()=>{
  const a=document.createElement('a');a.href=URL.createObjectURL(lastBlob);a.download=lastName;document.body.appendChild(a);a.click();a.remove();
  msg('Đã tải ảnh. Nếu không thấy, nhấn giữ ảnh ở trên rồi chọn "Lưu vào Ảnh".');afterSave();
 };
-function afterSave(){if($('capClear').checked)$('cap').value=''}
+function afterSave(){remember();if($('capClear').checked)$('cap').value=''}
 
 if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 }
