@@ -119,6 +119,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 startCam();
 
 $('cam').onclick=()=>{
+ if(mode==='video'){if(rec){stopRec();return}if(vBlob){backToLive();return}startRec();return}
  if(src){backToLive();return}
  if(!camOK){$('fCam').click();return}
  if(!vid.videoWidth){msg('Camera chưa sẵn sàng, thử lại.',true);return}
@@ -127,9 +128,53 @@ $('cam').onclick=()=>{
  c.getContext('2d').drawImage(vid,0,0,c.width,c.height);
  src=c;render(true);
 };
-$('flip').onclick=()=>{if(src){backToLive();return}facing=facing==='environment'?'user':'environment';startCam()};
-function backToLive(){src=null;lastBlob=null;$('save').disabled=true;view.classList.remove('has');$('flip').textContent='Đổi camera';$('cam').setAttribute('aria-label','Chụp ảnh');
- if(camOK){view.classList.add('live');drawLive();msg('Bấm nút vàng để chụp.')}else msg('')}
+$('flip').onclick=()=>{if(rec)return;if(src||vBlob){backToLive();return}facing=facing==='environment'?'user':'environment';startCam()};
+function backToLive(){src=null;lastBlob=null;clearVid();$('save').disabled=true;view.classList.remove('has');$('flip').textContent='Đổi camera';$('cam').setAttribute('aria-label','Chụp ảnh');
+ if(camOK){view.classList.add('live');drawLive();msg(mode==='video'?'Bấm nút đỏ để bắt đầu quay.':'Bấm nút vàng để chụp.')}else msg('')}
+/* video */
+let mode='photo',rec=null,vBlob=null,vName='',vType='',mic=null,recT0=0,recRaf=0,recTimer=0;
+const outVid=$('outVid');
+function clearVid(){vBlob=null;view.classList.remove('vid');if(outVid.src){URL.revokeObjectURL(outVid.src);outVid.removeAttribute('src');outVid.load()}}
+$('mode').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||rec)return;
+ mode=b.dataset.m;document.querySelectorAll('#mode button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+ $('cam').classList.toggle('video',mode==='video');$('save').textContent=mode==='video'?'Lưu video':'Lưu ảnh';$('cam').setAttribute('aria-label',mode==='video'?'Bắt đầu quay':'Chụp ảnh');
+ backToLive();
+ if(mode==='video'&&!mic&&navigator.mediaDevices){try{mic=await navigator.mediaDevices.getUserMedia({audio:true})}catch(er){mic=null;msg('Không có quyền micro, video sẽ không có tiếng.')}}
+});
+function pickType(){if(!window.MediaRecorder)return null;
+ return ['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))||''}
+function startRec(){
+ if(!camOK||!vid.videoWidth){msg('Camera chưa sẵn sàng.',true);return}
+ const type=pickType();const rc=document.createElement('canvas');
+ if(type===null||!rc.captureStream){msg('Máy này chưa hỗ trợ quay video trong app.',true);return}
+ const k=Math.min(1,1280/Math.max(vid.videoWidth,vid.videoHeight));
+ rc.width=Math.round(vid.videoWidth*k/2)*2;rc.height=Math.round(vid.videoHeight*k/2)*2;
+ const ctx=rc.getContext('2d');
+ const loop=()=>{ctx.drawImage(vid,0,0,rc.width,rc.height);overlay(ctx,rc.width,rc.height,new Date());recRaf=requestAnimationFrame(loop)};loop();
+ const st=rc.captureStream(30);
+ if(mic)mic.getAudioTracks().forEach(t=>st.addTrack(t));
+ const chunks=[];
+ try{rec=new MediaRecorder(st,type?{mimeType:type,videoBitsPerSecond:5e6}:{videoBitsPerSecond:5e6})}catch(er){cancelAnimationFrame(recRaf);msg('Không bắt đầu quay được.',true);return}
+ vType=rec.mimeType||type||'video/mp4';
+ const d=new Date();vName='CheckCam_'+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'_'+pad(d.getHours())+pad(d.getMinutes())+pad(d.getSeconds())+(vType.includes('webm')?'.webm':'.mp4');
+ rec.ondataavailable=ev=>{if(ev.data&&ev.data.size)chunks.push(ev.data)};
+ rec.onstop=()=>{cancelAnimationFrame(recRaf);clearInterval(recTimer);rec=null;view.classList.remove('recording');
+  st.getVideoTracks().forEach(t=>t.stop());
+  $('cam').classList.remove('recording');$('cam').setAttribute('aria-label','Quay lại');
+  document.querySelectorAll('#mode button').forEach(x=>x.disabled=false);
+  vBlob=new Blob(chunks,{type:vType.split(';')[0]});
+  outVid.src=URL.createObjectURL(vBlob);view.classList.remove('live');view.classList.add('vid');
+  $('save').disabled=false;$('flip').textContent='Quay lại';$('flip').disabled=false;
+  msg('Đã quay '+fmtDur(Date.now()-recT0)+'. Bấm "Lưu video" để lưu, hoặc "Quay lại".');
+ };
+ rec.start(1000);recT0=Date.now();
+ view.classList.add('recording');$('cam').classList.add('recording');$('cam').setAttribute('aria-label','Dừng quay');
+ document.querySelectorAll('#mode button').forEach(x=>x.disabled=true);$('flip').disabled=true;$('save').disabled=true;
+ const tick=()=>{const ms=Date.now()-recT0;$('rec').textContent='● '+fmtDur(ms);if(ms>=5*60*1000)stopRec()};tick();
+ recTimer=setInterval(tick,500);msg('Đang quay… bấm nút lần nữa để dừng (tối đa 5 phút).');
+}
+function stopRec(){if(rec&&rec.state!=='inactive')rec.stop()}
+const fmtDur=ms=>{const s=Math.floor(ms/1000);return pad(Math.floor(s/60))+':'+pad(s%60)};
 /* dự phòng khi không có camera trực tiếp: chỉ nhận ảnh vừa chụp */
 $('fCam').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
  if(Date.now()-f.lastModified>3*60*1000){msg('Ảnh này chụp từ trước. CheckCam chỉ nhận ảnh vừa chụp.',true);return}
@@ -231,16 +276,17 @@ function render(fresh){
 
 /* lưu: chia sẻ (iPhone: "Lưu hình ảnh") → tải về → khả năng tải của Claude */
 $('save').onclick=async()=>{
- if(!lastBlob)return;
- const file=new File([lastBlob],lastName,{type:'image/jpeg'});
+ const isV=!!vBlob;const blob=isV?vBlob:lastBlob,name=isV?vName:lastName;
+ if(!blob)return;
+ const file=new File([blob],name,{type:blob.type||'image/jpeg'});
  try{
-  if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});msg('Đã mở menu chia sẻ. Chọn "Lưu hình ảnh".');afterSave();return}
+  if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});msg(isV?'Đã mở menu chia sẻ. Chọn "Lưu video".':'Đã mở menu chia sẻ. Chọn "Lưu hình ảnh".');afterSave();return}
  }catch(e){if(e.name==='AbortError')return}
  try{
   const dl=window.claude&&await window.claude.use('downloads');
-  if(dl){await dl.save({filename:lastName,data:lastBlob});msg('Đã lưu file.');afterSave();return}
+  if(dl){await dl.save({filename:name,data:blob});msg('Đã lưu file.');afterSave();return}
  }catch(e){}
- const a=document.createElement('a');a.href=URL.createObjectURL(lastBlob);a.download=lastName;document.body.appendChild(a);a.click();a.remove();
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();
  msg('Đã tải ảnh. Nếu không thấy, nhấn giữ ảnh ở trên rồi chọn "Lưu vào Ảnh".');afterSave();
 };
 function afterSave(){remember();if($('capClear').checked)$('cap').value=''}

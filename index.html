@@ -46,6 +46,17 @@ h1 b{color:var(--acc)}
 .shoot{display:flex;align-items:center;justify-content:center;gap:22px;padding:18px 0 8px}
 .big{width:78px;height:78px;border-radius:50%;border:5px solid var(--ink);background:var(--acc);cursor:pointer;display:grid;place-items:center;padding:0}
 .big:active{transform:scale(.95)}
+.big.video{background:#e5372b}
+.big.recording::after{content:"";width:26px;height:26px;border-radius:6px;background:#fff}
+.mode{display:flex;justify-content:center;gap:6px;padding-top:14px}
+.mode button{min-width:88px;height:36px;border-radius:18px;border:1px solid var(--line);background:var(--panel);color:var(--mute);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.mode button[aria-pressed=true]{background:var(--ink);color:#111;border-color:var(--ink)}
+.mode button:disabled{opacity:.4}
+.view #outVid{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:none;background:#000}
+.view.vid #outVid{display:block}
+.view.vid video#vid,.view.vid #live,.view.vid .empty{display:none}
+.rec{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:#e5372b;color:#fff;font-size:14px;font-weight:700;padding:4px 12px;border-radius:14px;display:none;font-variant-numeric:tabular-nums}
+.view.recording .rec{display:block}
 .side{min-width:96px;height:44px;border-radius:22px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-size:14px;cursor:pointer;padding:0 14px}
 .side:disabled{opacity:.4}
 button:focus-visible,input:focus-visible,textarea:focus-visible,label.sw:focus-within{outline:2px solid var(--acc);outline-offset:2px}
@@ -92,12 +103,15 @@ input[type=file]{display:none}
  <video id="vid" playsinline muted autoplay></video>
  <canvas id="live" aria-hidden="true"></canvas>
  <img id="out" alt="Ảnh đã đóng dấu thông tin">
+ <video id="outVid" playsinline controls></video>
+ <div class="rec" id="rec">● 00:00</div>
  <div class="empty">
   <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3"><rect x="6" y="16" width="52" height="38" rx="6"/><path d="M22 16l4-7h12l4 7"/><circle cx="32" cy="35" r="11"/></svg>
   <div id="emptyTxt">Đang mở camera…<br>Cho phép CheckCam dùng camera khi máy hỏi.</div>
  </div>
 </div>
 
+<div class="mode" id="mode"><button type="button" data-m="photo" aria-pressed="true">Ảnh</button><button type="button" data-m="video" aria-pressed="false">Video</button></div>
 <div class="shoot">
  <button class="side" id="flip" type="button">Đổi camera</button>
  <button class="big" id="cam" type="button" aria-label="Chụp ảnh"></button>
@@ -155,7 +169,7 @@ input[type=file]{display:none}
  <input type="file" id="fLogo" accept="image/*">
  <p class="small">Nên dùng logo PNG nền trong suốt. Logo lưu trong máy, không gửi đi đâu.</p>
 </section>
-<p class="ver">CheckCam bản 5 · Powered by Hoangminhtelecom<br>Bấm vào mục đã lưu để chọn lại, dấu × để xóa</p>
+<p class="ver">CheckCam bản 6 · Powered by Hoangminhtelecom<br>Bấm vào mục đã lưu để chọn lại, dấu × để xóa</p>
 </main>
 
 <script src="app.js"></script>
