@@ -123,7 +123,7 @@ $('cam').onclick=()=>{
  if(src){backToLive();return}
  if(!camOK){$('fCam').click();return}
  if(!vid.videoWidth){msg('Camera chưa sẵn sàng, thử lại.',true);return}
- const c=document.createElement('canvas');const k=Math.min(1,3200/Math.max(vid.videoWidth,vid.videoHeight));
+ const c=document.createElement('canvas');const k=1; // giữ nguyên độ phân giải camera
  c.width=Math.round(vid.videoWidth*k);c.height=Math.round(vid.videoHeight*k);
  c.getContext('2d').drawImage(vid,0,0,c.width,c.height);
  src=c;render(true);
@@ -275,7 +275,7 @@ function render(fresh){
   view.classList.remove('live');view.classList.add('has');$('save').disabled=false;
   $('flip').textContent='Chụp lại';$('flip').disabled=false;$('cam').setAttribute('aria-label','Chụp lại');
   msg(fresh?'Đã chụp. Bấm "Lưu ảnh" để lưu vào Ảnh, hoặc "Chụp lại".':'Đã cập nhật ảnh.');
- },'image/jpeg',.9);
+ },'image/jpeg',.95);
 }
 
 /* lưu: chia sẻ (iPhone: "Lưu hình ảnh") → tải về → khả năng tải của Claude */
