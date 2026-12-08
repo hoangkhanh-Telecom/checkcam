@@ -1,6 +1,6 @@
 {
 const $=id=>document.getElementById(id);
-const KEYS=['project','site','note','who','sTime','sGps','sAddr','sInfo','sWho','sLogo','capClear'];
+const KEYS=['project','site','note','who','sTime','sGps','sAddr','sInfo','sWho','sLogo','capClear','sLookup'];
 const msg=(t,err)=>{$('msg').textContent=t;$('msg').className='msg'+(err?' err':'')};
 let pos=null,addrAuto='',lastBlob=null,lastName='',src=null;
 
@@ -76,7 +76,7 @@ function startGps(){
 }
 const fmtLL=(a,b)=>a.toFixed(6)+', '+b.toFixed(6);
 async function lookup(){
- if(!pos)return;
+ if(!pos||!$('sLookup').checked){if(!$('addr').value)$('addr').placeholder='Nhập tay địa chỉ';return}
  try{
   const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=vi&lat='+pos.latitude+'&lon='+pos.longitude);
   const j=await r.json();
@@ -86,6 +86,7 @@ async function lookup(){
   if(t&&(!$('addr').value||$('addr').value===addrAuto)){$('addr').value=t;addrAuto=t;rerender()}
  }catch(e){if(!$('addr').value)$('addr').placeholder='Không tra được địa chỉ, nhập tay'}
 }
+$('sLookup').addEventListener('change',()=>{if($('sLookup').checked){addrAuto=$('addr').value;lookup()}});
 $('reloc').onclick=()=>{pos=null;addrAuto='';$('addr').value='';startGps()};
 startGps();
 

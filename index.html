@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>CheckCam</title>
 <meta name="claude:search" content="CheckCam, ứng dụng web chụp ảnh check-in: mở camera điện thoại, chụp ảnh và in thời gian, tọa độ GPS, địa chỉ, tên dự án, tòa nhà và ghi chú lên ảnh như con dấu. Giống các app camera đóng dấu thời gian và vị trí (timestamp camera, GPS camera). Giao diện tối với nút chụp lớn màu vàng.">
-<meta http-equiv="Content-Security-Policy" content="script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' blob: https://nominatim.openstreetmap.org; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin">
 <meta name="theme-color" content="#111214">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -148,7 +149,8 @@ input[type=file]{display:none}
  <label class="sw">Dự án, tòa nhà, ghi chú<input type="checkbox" id="sInfo" checked></label>
  <label class="sw">Người chụp<input type="checkbox" id="sWho" checked></label>
  <label class="sw">Logo<input type="checkbox" id="sLogo" checked></label>
- <p class="small">Các ô trên được nhớ lại cho lần sau, ảnh không gửi đi đâu cả.</p>
+ <label class="sw">Tự tra địa chỉ online (gửi tọa độ tới OpenStreetMap)<input type="checkbox" id="sLookup" checked></label>
+ <p class="small">Các ô trên được nhớ lại cho lần sau. Ảnh và video không gửi đi đâu cả; chỉ tọa độ được gửi để tra địa chỉ nếu bật ô trên.</p>
 </section>
 
 <section>
@@ -169,7 +171,7 @@ input[type=file]{display:none}
  <input type="file" id="fLogo" accept="image/*">
  <p class="small">Nên dùng logo PNG nền trong suốt. Logo lưu trong máy, không gửi đi đâu.</p>
 </section>
-<p class="ver">CheckCam bản 9 · Powered by Hoangminhtelecom<br>Bấm vào mục đã lưu để chọn lại, dấu × để xóa</p>
+<p class="ver">CheckCam bản 10 · Powered by Hoangminhtelecom<br>Bấm vào mục đã lưu để chọn lại, dấu × để xóa</p>
 </main>
 
 <script src="app.js"></script>

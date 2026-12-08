@@ -11,7 +11,8 @@ KEYS.forEach(k=>$(k).addEventListener('input',()=>{try{const s={};KEYS.forEach(x
 let outBlob=null,outName='',busy=false;
 $('rec').onclick=()=>!busy&&$('fRec').click();
 $('pick').onclick=()=>!busy&&$('fPick').click();
-['fRec','fPick'].forEach(id=>$(id).addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)run(f)}));
+$('pickF').onclick=()=>!busy&&$('fFile').click();
+['fRec','fPick','fFile'].forEach(id=>$(id).addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)run(f)}));
 
 function stats(rows){$('stats').innerHTML=rows.map(([a,b])=>'<tr><td></td><td></td></tr>').join('');
  const tr=$('stats').rows;rows.forEach(([a,b],i)=>{tr[i].cells[0].textContent=a;tr[i].cells[1].textContent=b})}
@@ -66,7 +67,7 @@ function makeOverlay(W,H){
 }
 
 async function run(file){
- busy=true;$('rec').disabled=$('pick').disabled=true;$('save').disabled=true;outBlob=null;
+ busy=true;$('rec').disabled=$('pick').disabled=$('pickF').disabled=true;$('save').disabled=true;outBlob=null;
  $('out').style.display='none';bar(0);const t0=performance.now();
  try{
   if(!('VideoEncoder' in window)||!('VideoDecoder' in window))throw new Error('Trình duyệt này chưa có WebCodecs (cần iOS 16.4 trở lên).');
@@ -161,7 +162,7 @@ async function run(file){
    ['Giờ bắt đầu quay',start.toLocaleString('vi-VN')+' ('+src+')'],
    ['Độ mới',ageMin<5?'vừa quay':'quay cách đây '+Math.round(ageMin)+' phút']]);
  }catch(e){st('Lỗi: '+(e&&e.message||e),true);console.error(e)}
- busy=false;$('rec').disabled=$('pick').disabled=false;
+ busy=false;$('rec').disabled=$('pick').disabled=$('pickF').disabled=false;
 }
 
 $('save').onclick=async()=>{
