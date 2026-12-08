@@ -92,14 +92,14 @@ startGps();
 /* camera trực tiếp */
 const pad=n=>String(n).padStart(2,'0');
 const DOW=['Chủ nhật','Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy'];
-let shotTime=null,stream=null,facing='environment',camOK=false;
+let shotTime=null,stream=null,facing='environment',camOK=false,mode='photo';
 const vid=$('vid'),live=$('live'),view=$('view');
 async function startCam(){
  if(stream)stream.getTracks().forEach(t=>t.stop());
  stream=null;camOK=false;
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){noCam('Máy không hỗ trợ camera trực tiếp.');return}
  try{
-  stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:4032},height:{ideal:3024}}});
+  stream=await navigator.mediaDevices.getUserMedia({audio:false,video:mode==='video'?{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:960},frameRate:{ideal:30}}:{facingMode:{ideal:facing},width:{ideal:4032},height:{ideal:3024}}});
   vid.srcObject=stream;await vid.play().catch(()=>{});
   camOK=true;if(!src)view.classList.add('live');
   const fit=()=>{if(!vid.videoWidth)return;const k=Math.min(1,1280/Math.max(vid.videoWidth,vid.videoHeight));
@@ -132,13 +132,13 @@ $('flip').onclick=()=>{if(rec)return;if(src||vBlob){backToLive();return}facing=f
 function backToLive(){src=null;lastBlob=null;clearVid();$('save').disabled=true;view.classList.remove('has');$('flip').textContent='Đổi camera';$('cam').setAttribute('aria-label','Chụp ảnh');
  if(camOK){view.classList.add('live');drawLive();msg(mode==='video'?'Bấm nút đỏ để bắt đầu quay.':'Bấm nút vàng để chụp.')}else msg('')}
 /* video */
-let mode='photo',rec=null,vBlob=null,vName='',vType='',mic=null,recT0=0,recRaf=0,recTimer=0;
+let rec=null,vBlob=null,vName='',vType='',mic=null,recT0=0,recRaf=0,recTimer=0;
 const outVid=$('outVid');
 function clearVid(){vBlob=null;view.classList.remove('vid');if(outVid.src){URL.revokeObjectURL(outVid.src);outVid.removeAttribute('src');outVid.load()}}
 $('mode').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||rec)return;
  mode=b.dataset.m;document.querySelectorAll('#mode button').forEach(x=>x.setAttribute('aria-pressed',x===b));
  $('cam').classList.toggle('video',mode==='video');$('save').textContent=mode==='video'?'Lưu video':'Lưu ảnh';$('cam').setAttribute('aria-label',mode==='video'?'Bắt đầu quay':'Chụp ảnh');
- backToLive();
+ backToLive();startCam();
  if(mode==='video'&&!mic&&navigator.mediaDevices){try{mic=await navigator.mediaDevices.getUserMedia({audio:true})}catch(er){mic=null;msg('Không có quyền micro, video sẽ không có tiếng.')}}
 });
 function pickType(){if(!window.MediaRecorder)return null;
@@ -147,7 +147,7 @@ function startRec(){
  if(!camOK||!vid.videoWidth){msg('Camera chưa sẵn sàng.',true);return}
  const type=pickType();const rc=document.createElement('canvas');
  if(type===null||!rc.captureStream){msg('Máy này chưa hỗ trợ quay video trong app.',true);return}
- const k=Math.min(1,1280/Math.max(vid.videoWidth,vid.videoHeight));
+ const k=Math.min(1,960/Math.max(vid.videoWidth,vid.videoHeight));
  rc.width=Math.round(vid.videoWidth*k/2)*2;rc.height=Math.round(vid.videoHeight*k/2)*2;
  const ctx=rc.getContext('2d');
  /* vẽ khung check-in sẵn lên lớp riêng (mỗi 0,5 giây), mỗi khung hình chỉ chồng 2 ảnh cho mượt */
@@ -158,7 +158,7 @@ function startRec(){
  const st=rc.captureStream(30);
  if(mic)mic.getAudioTracks().forEach(t=>st.addTrack(t));
  const chunks=[];
- try{rec=new MediaRecorder(st,type?{mimeType:type,videoBitsPerSecond:5e6}:{videoBitsPerSecond:5e6})}catch(er){cancelAnimationFrame(recRaf);msg('Không bắt đầu quay được.',true);return}
+ try{rec=new MediaRecorder(st,type?{mimeType:type,videoBitsPerSecond:3.5e6}:{videoBitsPerSecond:3.5e6})}catch(er){cancelAnimationFrame(recRaf);msg('Không bắt đầu quay được.',true);return}
  vType=rec.mimeType||type||'video/mp4';
  const d=new Date();vName='CheckCam_'+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'_'+pad(d.getHours())+pad(d.getMinutes())+pad(d.getSeconds())+(vType.includes('webm')?'.webm':'.mp4');
  rec.ondataavailable=ev=>{if(ev.data&&ev.data.size)chunks.push(ev.data)};
