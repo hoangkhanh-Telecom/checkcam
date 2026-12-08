@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CheckCam thử video</title>
+<meta name="claude:search" content="Trang thử nghiệm của CheckCam: chọn một video vừa quay bằng camera điện thoại, app in khung check-in (giờ, địa chỉ, dự án, người chụp) lên từng khung hình rồi nén lại giữ nguyên độ phân giải và tiếng gốc. Đo thời gian xử lý và chất lượng. Giao diện tối, thanh tiến trình vàng.">
+<style>
+/* VOICE: phòng thử nghiệm hiện trường, ngắn gọn, số liệu rõ
+   IDEA: một bàn dựng phim nhỏ: đưa clip vào, in dấu, xuất ra
+   PICTURE: khung xem video kết quả và thanh tiến trình lớn
+   COLOUR and TYPE: than chì, chữ trắng, vàng con dấu #ffc21a; system-ui
+   LAYOUT: một cột: thông tin, nút quay, tiến trình, kết quả, số đo */
+:root{color-scheme:dark;--bg:#111214;--panel:#1c1d21;--line:#2c2e34;--ink:#f3f3f1;--mute:#a3a5ab;--acc:#ffc21a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px 16px 48px}
+h1{font-size:22px;margin:4px 0 2px}h1 b{color:var(--acc)}
+.sub{color:var(--mute);font-size:14px;margin:0 0 14px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:14px}
+h2{font-size:16px;margin:0 0 10px}
+label span{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}
+label{display:block;margin-bottom:10px}
+input[type=text]{width:100%;font:inherit;color:var(--ink);background:#0d0e10;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;border-radius:14px;border:0;background:var(--acc);color:#111;font:inherit;font-weight:700;font-size:17px;cursor:pointer}
+.btn.alt{background:#0d0e10;color:var(--ink);border:1px solid var(--line);font-weight:500;font-size:15px;min-height:44px;margin-top:8px}
+.btn:disabled{opacity:.4}
+input[type=file]{display:none}
+.bar{height:12px;background:#0d0e10;border-radius:6px;overflow:hidden;border:1px solid var(--line)}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+.st{font-size:14px;color:var(--mute);margin-top:8px;min-height:21px}
+.st.err{color:#ff8a7a}
+video{width:100%;max-height:70vh;background:#000;border-radius:12px;display:none}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td{padding:6px 0;border-top:1px solid var(--line)}td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+tr:first-child td{border-top:0}
+.small{font-size:13px;color:var(--mute)}
+</style>
+</head>
+<body>
+<main>
+<h1>Check<b>Cam</b> · thử video</h1>
+<p class="sub">Quay bằng camera gốc của máy, sau đó in khung check-in lên video. Trang thử nghiệm, chưa phải bản chính.</p>
+
+<section>
+ <h2>Thông tin in lên video</h2>
+ <label><span>Dự án</span><input type="text" id="project" placeholder="VD: Phủ sóng indoor 5G"></label>
+ <label><span>Địa chỉ</span><input type="text" id="addr" placeholder="Trang thử không lấy được GPS, gõ tay"></label>
+ <label><span>Người chụp</span><input type="text" id="who" placeholder="Tên người quay"></label>
+</section>
+
+<section>
+ <button class="btn" id="rec" type="button">● Quay video bằng camera máy</button>
+ <button class="btn alt" id="pick" type="button">Chọn video vừa quay trong Ảnh</button>
+ <input type="file" id="fRec" accept="video/*" capture="environment">
+ <input type="file" id="fPick" accept="video/*">
+ <p class="small">Quay thử 10–20 giây. Nên để camera ở 1080p hoặc 4K 30 fps.</p>
+</section>
+
+<section>
+ <h2>Xử lý</h2>
+ <div class="bar"><i id="barI"></i></div>
+ <div class="st" id="st" role="status">Chưa có video.</div>
+ <video id="out" playsinline controls></video>
+ <button class="btn alt" id="save" type="button" disabled>Lưu video đã đóng dấu</button>
+</section>
+
+<section>
+ <h2>Số đo</h2>
+ <table id="stats"><tr><td>Chưa có</td><td></td></tr></table>
+ <p class="small">Anh chụp màn hình bảng này gửi em là đủ.</p>
+</section>
+</main>
+<script src="mp4box.min.js"></script>
+<script src="mp4-muxer.js"></script>
+<script src="lab.js"></script>
+</body>
+</html>
