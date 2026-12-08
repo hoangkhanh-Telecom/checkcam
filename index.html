@@ -34,6 +34,10 @@ h1 b{color:var(--acc)}
 .view{position:relative;aspect-ratio:3/4;background:#000;border-radius:14px;overflow:hidden;border:1px solid var(--line);display:grid;place-items:center}
 .view img{width:100%;height:100%;object-fit:contain;display:none}
 .view.has img{display:block}
+.view video,.view #live{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:none}
+.view.live video,.view.live #live{display:block}
+.view.live .empty,.view.has .empty{display:none}
+.view.has video,.view.has #live{display:none}
 .empty{text-align:center;color:var(--mute);padding:24px;font-size:15px}
 .view.has .empty{display:none}
 .empty svg{width:64px;height:64px;margin-bottom:8px}
@@ -83,21 +87,22 @@ input[type=file]{display:none}
 </header>
 
 <div class="view" id="view">
+ <video id="vid" playsinline muted autoplay></video>
+ <canvas id="live" aria-hidden="true"></canvas>
  <img id="out" alt="Ảnh đã đóng dấu thông tin">
  <div class="empty">
   <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3"><rect x="6" y="16" width="52" height="38" rx="6"/><path d="M22 16l4-7h12l4 7"/><circle cx="32" cy="35" r="11"/></svg>
-  <div>Bấm nút vàng để mở camera.<br>Thông tin bên dưới sẽ được in lên góc ảnh.</div>
+  <div id="emptyTxt">Đang mở camera…<br>Cho phép CheckCam dùng camera khi máy hỏi.</div>
  </div>
 </div>
 
 <div class="shoot">
- <button class="side" id="pick" type="button">Ảnh có sẵn</button>
+ <button class="side" id="flip" type="button">Đổi camera</button>
  <button class="big" id="cam" type="button" aria-label="Chụp ảnh"></button>
  <button class="side" id="save" type="button" disabled>Lưu ảnh</button>
 </div>
 <div class="msg" id="msg" role="status"></div>
 <input type="file" id="fCam" accept="image/*" capture="environment">
-<input type="file" id="fPick" accept="image/*">
 
 <section>
  <h2>Chú thích cho ảnh này</h2>
@@ -148,7 +153,7 @@ input[type=file]{display:none}
  <input type="file" id="fLogo" accept="image/*">
  <p class="small">Nên dùng logo PNG nền trong suốt. Logo lưu trong máy, không gửi đi đâu.</p>
 </section>
-<p class="ver">CheckCam bản 3 · Bấm vào mục đã lưu để chọn lại, dấu × để xóa</p>
+<p class="ver">CheckCam bản 4 · Bấm vào mục đã lưu để chọn lại, dấu × để xóa</p>
 </main>
 
 <script>
@@ -156,21 +161,21 @@ input[type=file]{display:none}
 const $=id=>document.getElementById(id);
 const KEYS=['project','site','note','who','sTime','sGps','sAddr','sInfo','sWho','sLogo','capClear'];
 const msg=(t,err)=>{$('msg').textContent=t;$('msg').className='msg'+(err?' err':'')};
-let pos=null,addrAuto='',lastBlob=null,lastName='',srcFile=null;
+let pos=null,addrAuto='',lastBlob=null,lastName='',src=null;
 
 /* nhớ cài đặt */
 function load(){try{const s=JSON.parse(localStorage.getItem('checkin')||'{}');
  KEYS.forEach(k=>{if(s[k]===undefined)return;const el=$(k);el.type==='checkbox'?el.checked=s[k]:el.value=s[k]})}catch(e){}}
 function store(){try{const s={};KEYS.forEach(k=>{const el=$(k);s[k]=el.type==='checkbox'?el.checked:el.value});localStorage.setItem('checkin',JSON.stringify(s))}catch(e){}}
 load();
-KEYS.forEach(k=>$(k).addEventListener('input',()=>{store();if(srcFile)render(srcFile,false)}));
-$('addr').addEventListener('input',()=>{if(srcFile)render(srcFile,false)});
+KEYS.forEach(k=>$(k).addEventListener('input',()=>{store();rerender()}));
+$('addr').addEventListener('input',()=>rerender());
 
 /* cỡ chữ, logo */
 let opt={size:1,lpos:'tr',lsize:1};
 try{Object.assign(opt,JSON.parse(localStorage.getItem('checkcam-opt')||'{}'))}catch(e){}
 const saveOpt=()=>{try{localStorage.setItem('checkcam-opt',JSON.stringify(opt))}catch(e){}};
-const rerender=()=>{if(srcFile)render(srcFile,false)};
+const rerender=()=>{if(src)render(false);else drawLive()};
 function seg(id,key,items){
  const box=$(id);
  const draw=()=>{box.innerHTML=items.map(([v,t])=>'<button type="button" data-v="'+v+'" aria-pressed="'+(String(opt[key])===String(v))+'">'+t+'</button>').join('')};
@@ -178,7 +183,7 @@ function seg(id,key,items){
  draw();
 }
 seg('sizes','size',[[0.75,'Nhỏ'],[1,'Vừa'],[1.3,'Lớn'],[1.65,'Rất lớn']]);
-seg('logoPos','lpos',[['tl','Trên trái'],['tr','Trên phải'],['br','Dưới phải']]);
+seg('logoPos','lpos',[['bl','Dưới trái'],['tl','Trên trái'],['tr','Trên phải'],['br','Dưới phải']]);
 seg('logoSize','lsize',[[0.7,'Nhỏ'],[1,'Vừa'],[1.4,'Lớn']]);
 let logoImg=null;
 function showLogo(url){$('logoBox').style.backgroundImage=url?'url("'+url+'")':'none';
@@ -237,20 +242,58 @@ async function lookup(){
   const a=j.address||{};
   const parts=[[a.house_number,a.road].filter(Boolean).join(' '),a.quarter||a.suburb||a.village,a.city_district||a.county||a.town,a.city||a.state].filter(Boolean);
   const t=parts.length?parts.join(', '):(j.display_name||'');
-  if(t&&(!$('addr').value||$('addr').value===addrAuto)){$('addr').value=t;addrAuto=t;if(srcFile)render(srcFile,false)}
+  if(t&&(!$('addr').value||$('addr').value===addrAuto)){$('addr').value=t;addrAuto=t;rerender()}
  }catch(e){if(!$('addr').value)$('addr').placeholder='Không tra được địa chỉ, nhập tay'}
 }
 $('reloc').onclick=()=>{pos=null;addrAuto='';$('addr').value='';startGps()};
 startGps();
 
-/* chụp */
-$('cam').onclick=()=>$('fCam').click();
-$('pick').onclick=()=>$('fPick').click();
-['fCam','fPick'].forEach(id=>$(id).addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f){srcFile=f;render(f,true)}}));
-
+/* camera trực tiếp */
 const pad=n=>String(n).padStart(2,'0');
 const DOW=['Chủ nhật','Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy'];
-let shotTime=null;
+let shotTime=null,stream=null,facing='environment',camOK=false;
+const vid=$('vid'),live=$('live'),view=$('view');
+async function startCam(){
+ if(stream)stream.getTracks().forEach(t=>t.stop());
+ stream=null;camOK=false;
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){noCam('Máy không hỗ trợ camera trực tiếp.');return}
+ try{
+  stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:4032},height:{ideal:3024}}});
+  vid.srcObject=stream;await vid.play().catch(()=>{});
+  camOK=true;if(!src)view.classList.add('live');
+  const fit=()=>{if(!vid.videoWidth)return;const k=Math.min(1,1280/Math.max(vid.videoWidth,vid.videoHeight));
+   live.width=Math.round(vid.videoWidth*k);live.height=Math.round(vid.videoHeight*k);drawLive()};
+  vid.onloadedmetadata=vid.onresize=fit;fit();
+  if(!src)msg('Thông tin check-in hiện trực tiếp trên khung. Bấm nút vàng để chụp.');
+ }catch(e){noCam(e.name==='NotAllowedError'?'Chưa cho phép camera. Vào Cài đặt → Safari → Camera → Cho phép, rồi mở lại app.':'Không mở được camera trực tiếp.')}
+}
+function noCam(t){view.classList.remove('live');$('emptyTxt').textContent=t+' Bấm nút vàng để chụp bằng camera của máy.';$('flip').disabled=true}
+function drawLive(){
+ if(!camOK||src||!live.width)return;
+ const ctx=live.getContext('2d');ctx.clearRect(0,0,live.width,live.height);
+ overlay(ctx,live.width,live.height,new Date());
+}
+setInterval(drawLive,1000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&(!stream||stream.getVideoTracks().every(t=>t.readyState==='ended')))startCam()});
+startCam();
+
+$('cam').onclick=()=>{
+ if(src){backToLive();return}
+ if(!camOK){$('fCam').click();return}
+ if(!vid.videoWidth){msg('Camera chưa sẵn sàng, thử lại.',true);return}
+ const c=document.createElement('canvas');const k=Math.min(1,3200/Math.max(vid.videoWidth,vid.videoHeight));
+ c.width=Math.round(vid.videoWidth*k);c.height=Math.round(vid.videoHeight*k);
+ c.getContext('2d').drawImage(vid,0,0,c.width,c.height);
+ src=c;render(true);
+};
+$('flip').onclick=()=>{if(src){backToLive();return}facing=facing==='environment'?'user':'environment';startCam()};
+function backToLive(){src=null;lastBlob=null;$('save').disabled=true;view.classList.remove('has');$('flip').textContent='Đổi camera';$('cam').setAttribute('aria-label','Chụp ảnh');
+ if(camOK){view.classList.add('live');drawLive();msg('Bấm nút vàng để chụp.')}else msg('')}
+/* dự phòng khi không có camera trực tiếp: chỉ nhận ảnh vừa chụp */
+$('fCam').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ if(Date.now()-f.lastModified>3*60*1000){msg('Ảnh này chụp từ trước. CheckCam chỉ nhận ảnh vừa chụp.',true);return}
+ try{src=await decode(f)}catch(er){msg('Không đọc được ảnh này.',true);return}
+ render(true)});
 
 async function decode(file){
  if('createImageBitmap' in window){try{return await createImageBitmap(file,{imageOrientation:'from-image'})}catch(e){}}
@@ -261,17 +304,8 @@ function wrap(ctx,text,max){
  for(const w of words){const t=cur?cur+' '+w:w;if(ctx.measureText(t).width>max&&cur){lines.push(cur);cur=w}else cur=t}
  if(cur)lines.push(cur);return lines;
 }
-async function render(file,fresh){
- msg('Đang đóng dấu…');
- if(fresh||!shotTime)shotTime=new Date();
- let img;
- try{img=await decode(file)}catch(e){msg('Không đọc được ảnh này.',true);return}
- const W0=img.width,H0=img.height,k=Math.min(1,3200/Math.max(W0,H0));
- const W=Math.round(W0*k),H=Math.round(H0*k);
- const c=document.createElement('canvas');c.width=W;c.height=H;
- const ctx=c.getContext('2d');ctx.drawImage(img,0,0,W,H);
+function overlay(ctx,W,H,d){
  const u=Math.min(W,H)/100; // đơn vị theo cạnh ngắn
- const d=shotTime;
  const lines=[];
  const info=$('sInfo').checked;
  if(info&&$('project').value.trim())lines.push({t:$('project').value.trim(),b:true});
@@ -291,13 +325,25 @@ async function render(file,fresh){
  if(capT){ctx.font=font(700,cfs);capLines=wrap(ctx,capT,maxW-u*3)}
  const capH=capLines.length?capLines.length*cfs*1.3+u*2.4+u*1.6:0;
  const blockH=capH+(showTime?big*1.15:0)+wrapped.length*lh;
+ const top=H-blockH-pad0*2.2, x=pad0+u*1.6, m=u*3;
+ /* logo */
+ let L=null;
+ if(logoImg&&$('sLogo').checked){
+  const lw0=Math.min(W,H)*0.22*(opt.lsize||1);
+  const r=logoImg.width/logoImg.height;let lw=lw0,lh2=lw0/r;
+  if(lh2>lw0*0.7){lh2=lw0*0.7;lw=lh2*r}
+  let lx=W-lw-m,ly=m;
+  if(opt.lpos==='tl')lx=m;
+  if(opt.lpos==='br'){ly=H-lh2-m;if(blockH>0)ly=Math.max(m,top-lh2-u*2)}
+  if(opt.lpos==='bl'){lx=pad0;ly=blockH>0?Math.max(m,top+pad0*.9-lh2-u*2.4):H-lh2-m}
+  L={lx,ly,lw,lh2};
+ }
  if(blockH>0){
-  const top=H-blockH-pad0*2.2;
-  const g=ctx.createLinearGradient(0,top-u*8,0,H);
+  let gTop=top-u*8;if(L&&(opt.lpos==='bl'||opt.lpos==='br'))gTop=Math.min(gTop,L.ly-u*6);
+  const g=ctx.createLinearGradient(0,gTop,0,H);
   g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(.35,'rgba(0,0,0,.55)');g.addColorStop(1,'rgba(0,0,0,.78)');
-  ctx.fillStyle=g;ctx.fillRect(0,top-u*8,W,H-top+u*8);
+  ctx.fillStyle=g;ctx.fillRect(0,gTop,W,H-gTop);
   let y=top+pad0;
-  const x=pad0+u*1.6;
   ctx.fillStyle='#ffc21a';ctx.fillRect(pad0,top+pad0*.9,u*.7,blockH);
   ctx.textBaseline='top';
   if(capLines.length){
@@ -320,23 +366,25 @@ async function render(file,fresh){
   }
   for(const l of wrapped){ctx.font=font(l.b?700:500,fs);ctx.fillStyle='#fff';ctx.fillText(l.t,x,y);y+=lh}
  }
-ctx.shadowBlur=0;
- if(logoImg&&$('sLogo').checked){
-  const lw0=Math.min(W,H)*0.22*(opt.lsize||1);
-  const r=logoImg.width/logoImg.height;let lw=lw0,lh2=lw0/r;
-  if(lh2>lw0*0.7){lh2=lw0*0.7;lw=lh2*r}
-  const m=u*3;let lx=W-lw-m,ly=m;
-  if(opt.lpos==='tl')lx=m;
-  if(opt.lpos==='br'){ly=H-lh2-m;if(blockH>0)ly=Math.max(m,H-blockH-pad0*2.2-lh2-u*2)}
-  ctx.drawImage(logoImg,lx,ly,lw,lh2);
- }
+ ctx.shadowBlur=0;
+ if(L)ctx.drawImage(logoImg,L.lx,L.ly,L.lw,L.lh2);
+}
+function render(fresh){
+ if(!src)return;
+ if(fresh||!shotTime)shotTime=new Date();
+ const W=src.width,H=src.height;
+ const c=document.createElement('canvas');c.width=W;c.height=H;
+ const ctx=c.getContext('2d');ctx.drawImage(src,0,0,W,H);
+ const d=shotTime;
+ overlay(ctx,W,H,d);
  c.toBlob(b=>{
   if(!b){msg('Máy hết bộ nhớ khi xử lý ảnh.',true);return}
   lastBlob=b;
   lastName='CheckCam_'+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'_'+pad(d.getHours())+pad(d.getMinutes())+pad(d.getSeconds())+'.jpg';
   const o=$('out');if(o.src)URL.revokeObjectURL(o.src);o.src=URL.createObjectURL(b);
-  $('view').classList.add('has');$('save').disabled=false;
-  msg(fresh?'Xong. Bấm "Lưu ảnh" để lưu vào Ảnh. Sửa thông tin bên dưới thì ảnh tự cập nhật.':'Đã cập nhật ảnh.');
+  view.classList.remove('live');view.classList.add('has');$('save').disabled=false;
+  $('flip').textContent='Chụp lại';$('flip').disabled=false;$('cam').setAttribute('aria-label','Chụp lại');
+  msg(fresh?'Đã chụp. Bấm "Lưu ảnh" để lưu vào Ảnh, hoặc "Chụp lại".':'Đã cập nhật ảnh.');
  },'image/jpeg',.9);
 }
 
